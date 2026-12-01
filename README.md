@@ -47,6 +47,12 @@ An oh-my-zsh plugin to switch between different maven configurations. This could
   export MAVEN_PROFILE="target-profile-name"
   ```
 
+  - Override the global Maven settings file (defaults to `$MAVEN_HOME/conf/settings.xml`)
+
+  ```shell
+  export MAVEN_GLOBAL_SETTINGS_OVERRIDE="/path/to/settings.xml"
+  ```
+
 5. Recommandation
   
   - Consider use this plugin with [direnv](https://direnv.net/) or other tools with automatic environment variable manipulate utilities. 

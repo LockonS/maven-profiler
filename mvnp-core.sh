@@ -133,11 +133,11 @@ _mvnp_show_profile() {
 
 _mvnp_switch_profile() {
   local TARGET_MAVEN_PROFILE=${1}
-  local TARGET_MAVEN_CONFIG_FILE
+  local TARGET_MAVEN_USER_SETTINGS
   # validate if maven config file exist
-  TARGET_MAVEN_CONFIG_FILE=$(_mvnp_internal assemble-config-path "$TARGET_MAVEN_PROFILE")
-  if [[ ! -f "$TARGET_MAVEN_CONFIG_FILE" ]]; then
-    _mvnp_internal error "maven config file [$(basename "$TARGET_MAVEN_CONFIG_FILE")] not found, rollback to previous profile"
+  TARGET_MAVEN_USER_SETTINGS=$(_mvnp_internal assemble-config-path "$TARGET_MAVEN_PROFILE")
+  if [[ ! -f "$TARGET_MAVEN_USER_SETTINGS" ]]; then
+    _mvnp_internal error "maven config file [$(basename "$TARGET_MAVEN_USER_SETTINGS")] not found, rollback to previous profile"
     _mvnp_show_profile
     return 1
   fi
@@ -146,7 +146,7 @@ _mvnp_switch_profile() {
 }
 
 mvn-profiler() {
-  local JDK_VERSION_LINE MAVEN_EXECUTABLE
+  local JDK_VERSION_LINE MAVEN_EXECUTABLE MAVEN_USER_SETTINGS MAVEN_GLOBAL_SETTINGS
 
   # load environment variables from custom env file if exists
   _mvnp_internal env-conf-lookup
@@ -155,10 +155,17 @@ mvn-profiler() {
   _mvnp_internal fallback-default-profile
 
   MAVEN_EXECUTABLE="$MAVEN_HOME/bin/mvn"
-  MAVEN_CONFIG_FILE=$(_mvnp_internal assemble-config-path "$MAVEN_PROFILE")
+  MAVEN_USER_SETTINGS=$(_mvnp_internal assemble-config-path "$MAVEN_PROFILE")
 
-  if [[ ! -f "$MAVEN_CONFIG_FILE" ]]; then
-    _mvnp_internal error "maven config file [$(basename "$MAVEN_CONFIG_FILE")] not found"
+  # select target global settings file, if user override it, use the override one, otherwise use the default one
+  if [[ -n "$MAVEN_GLOBAL_SETTINGS_OVERRIDE" ]]; then
+    MAVEN_GLOBAL_SETTINGS="$MAVEN_GLOBAL_SETTINGS_OVERRIDE"
+  else
+    MAVEN_GLOBAL_SETTINGS=$(_mvnp_internal assemble-config-path "$MAVEN_PROFILER_DEFAULT_PROFILE")
+  fi
+
+  if [[ ! -f "$MAVEN_USER_SETTINGS" ]]; then
+    _mvnp_internal error "maven config file [$(basename "$MAVEN_USER_SETTINGS")] not found"
     return 1
   fi
 
@@ -171,17 +178,20 @@ mvn-profiler() {
   # shell arrays, whose indexing differs between bash (0-based) and zsh (1-based)
   JDK_VERSION_LINE=$(java --version 2>&1 | head -n1)
   _mvnp_internal prompt "mvn profile" "${MAVEN_PROFILE}"
-  _mvnp_internal prompt "mvn file" "${MAVEN_EXECUTABLE}"
-  _mvnp_internal prompt "mvn setting" "${MAVEN_CONFIG_FILE}"
+  _mvnp_internal prompt "mvn executable" "${MAVEN_EXECUTABLE}"
+  _mvnp_internal prompt "mvn user setting" "${MAVEN_USER_SETTINGS}"
+  _mvnp_internal prompt "mvn global setting" "${MAVEN_GLOBAL_SETTINGS}"
   _mvnp_internal prompt "jdk version" "${JDK_VERSION_LINE}"
 
   # pause for a short time for human eye to catch up with the prompt message
   sleep 1
 
-  # execute mvn with designate config file and passed options
-  # only override user settings (-s), mirroring how IntelliJ IDEA's Maven
-  # integration works (it only exposes a "User settings file" option and
-  # always relies on Maven's default global settings.xml)
-  "$MAVEN_EXECUTABLE" -s "$MAVEN_CONFIG_FILE" "$@"
+  # execute mvn with the selected user and global settings files
+
+  # print command for debugging purposes, '$*' is required to preserve the original arguments
+  _mvnp_internal prompt "mvn command" "$MAVEN_EXECUTABLE -s $MAVEN_USER_SETTINGS -gs $MAVEN_GLOBAL_SETTINGS $*"
+
+  # execute mvn command with the designated config file and passed options, use $@
+  "$MAVEN_EXECUTABLE" -s "$MAVEN_USER_SETTINGS" -gs "$MAVEN_GLOBAL_SETTINGS" "$@"
 }
 
